@@ -1,0 +1,113 @@
+import pickle
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+import numpy as np
+import pandas as pd
+from tensorflow.keras.datasets import mnist
+
+from ids_eval.dataset_pipeline.data_manager import DataManager
+from ids_eval.dataset_pipeline.dataset_constructor import DatasetConstructor
+from ids_eval.dataset_pipeline.dataset_splitter import DatasetSplitter
+from ids_eval.run_config_pipeline.config_manager import ConfigManager
+
+
+class TestDatasetPipeline(unittest.TestCase):
+    def setUp(self) -> None:
+        self.seed = 42
+        self.train_size = 200
+        self.test_size = 50
+        self.manipulation_factor = 100.0
+        self.config = ConfigManager(Path("tests/config/data_leakage.yaml")).load()
+        self.config.general.seed = self.seed
+        self.config.general.name = "test_data_leakage"
+
+    def _load_test_data(self) -> pd.DataFrame:
+
+        (images_train, labels_train), (images_test, labels_test) = mnist.load_data()
+
+        images = np.concatenate([images_train[:self.train_size], images_test[:self.test_size]])
+        labels = np.concatenate([labels_train[:self.train_size], labels_test[:self.test_size]])
+
+        images = images.reshape(len(images), -1).astype(np.float32)
+        feature_names = [f"pixel_{i}" for i in range(images.shape[1])]
+
+        df = pd.DataFrame(images, columns=feature_names)
+        df[self.config.data_manager.split.target_column] = labels
+
+        return df
+
+    def _manipulate_test_data(self, dataset: pd.DataFrame) -> pd.DataFrame:
+
+        splitter = DatasetSplitter(self.config)
+        splits = splitter.split([dataset.copy(deep=True)])
+
+        X_train, X_test, y_train, y_test = splits[0]
+
+        manipulated = dataset.copy(deep=True)
+        manipulated.loc[X_test.index, X_test.columns] *= (
+            self.manipulation_factor
+        )
+
+        return manipulated
+
+    def _calculate_result(self, original: tuple, manipulated: tuple) -> None:
+
+        X_tr_o, X_te_o, y_tr_o, y_te_o = original
+        X_tr_m, X_te_m, y_tr_m, y_te_m = manipulated
+    
+        # both runs contain training and testing data
+        for part in (X_tr_o, X_te_o, X_tr_m, X_te_m):
+            self.assertFalse(part.empty)
+    
+        # manipulating test data does not affect training data
+        pd.testing.assert_frame_equal(X_tr_o, X_tr_m)
+        pd.testing.assert_series_equal(y_tr_o, y_tr_m)
+    
+        # the same test rows remain, with the same labels
+        pd.testing.assert_index_equal(X_te_o.index, X_te_m.index)
+        pd.testing.assert_series_equal(y_te_o, y_te_m)
+    
+        # train and test do not overlap
+        self.assertTrue(X_tr_o.index.intersection(X_te_o.index).empty)
+        self.assertTrue(X_tr_m.index.intersection(X_te_m.index).empty)
+    
+        # the manipulation actually changed the test data
+        self.assertFalse(X_te_o.equals(X_te_m))
+
+    def _run_pipeline(self, dataset: pd.DataFrame) -> pd.DataFrame:
+
+        config = self.config.model_copy(deep=True)
+
+        with TemporaryDirectory() as directory:
+
+            config.general.processed_data_path = str(Path(directory) / "processed")
+            config.general.report_path = str(Path(directory) / "reports")
+
+            with patch.object(
+                DatasetConstructor,
+                "construct",
+                return_value=[dataset.copy(deep=True)]
+            ):
+                DataManager(config).run()
+
+            output_dir = ConfigManager.get_processed_data_directory(config)
+            output_file = output_dir / "test_data_leakage.pkl"
+
+            with output_file.open("rb") as f:
+                results = pickle.load(f)
+
+        self.assertEqual(len(results), 1)
+
+        return results[0]
+
+    def test_data_leakage(self) -> None:
+
+        dataset = self._load_test_data()
+        manipulated = self._manipulate_test_data(dataset)
+        original_result = self._run_pipeline(dataset)
+        manipulated_result = self._run_pipeline(manipulated)
+
+        self._calculate_result(original_result, manipulated_result)

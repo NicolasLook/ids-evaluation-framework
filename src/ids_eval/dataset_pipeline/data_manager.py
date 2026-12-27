@@ -6,12 +6,12 @@ import pickle
 
 from ids_eval.dataset_pipeline.dataset_analyser import DatasetAnalyser
 from ids_eval.dataset_pipeline.dataset_constructor import DatasetConstructor
+from ids_eval.dataset_pipeline.dataset_feature_selector import DatasetFeatureSelector
 from ids_eval.dataset_pipeline.dataset_preprocessor import DatasetPreprocessor
+from ids_eval.enumeration.preprocess_method import PreprocessMethod
 from ids_eval.dataset_pipeline.dataset_splitter import DatasetSplitter
-from ids_eval.dataset_pipeline.feature_selector import FeatureSelector
 from ids_eval.dto.run_config import RunConfig
 from ids_eval.run_config_pipeline.config_manager import ConfigManager
-
 
 class DataManager:
     """Orchestrates the entire data preparation pipeline."""
@@ -31,29 +31,38 @@ class DataManager:
 
         self.logger.info(f"[DEBUG] after construct: {[len(d) for d in datasets]}")
 
-        # --- 2. Preprocessing ---
+        # --- 1b. Class removal ---
         preprocessor = DatasetPreprocessor(self.config)
-        datasets = preprocessor.preprocess(datasets)
-        self.logger.info("Preprocessing complete.")
-        gc.collect()
+        for i, df in enumerate(datasets):
+            for cfg in self.config.data_manager.dataset[i].preprocess or []:
+                if cfg.method == PreprocessMethod.REMOVE_CLASS:
+                    df = preprocessor._remove_class(df, cfg.columns or [])
+            datasets[i] = df.reset_index(drop=True)
+            
+        self.logger.info(f"[DEBUG] after class removal: {[len(d) for d in datasets]}")
 
-        self.logger.info(f"[DEBUG] after preprocess: {[len(d) for d in datasets]}")
-
-        # --- 3. Feature Selection ---
-        selector = FeatureSelector(self.config)
-        datasets = selector.select_features(datasets)
-        self.logger.info("Feature selection complete.")
-        gc.collect()
-
-
-        # --- 4. Data Splitting ---
+        # --- 2. Data Splitting ---
         splitter = DatasetSplitter(self.config)
         splits = splitter.split(datasets)
         self.logger.info("Data splitting complete.")
         gc.collect()
 
+        self.logger.info(f"[DEBUG] after splitting: {[len(d) for d in splits]}")
+
+        # --- 3. Feature Selection ---
+        selector = DatasetFeatureSelector(self.config)
+        datasets = selector.select_features(splits)
+        self.logger.info("Feature selection complete.")
+        gc.collect()
+
+        # --- 4. Preprocessing ---
+        preprocessor = DatasetPreprocessor(self.config)
+        datasets = preprocessor.preprocess(datasets)
+        self.logger.info("Preprocessing complete.")
+        gc.collect()
+
         # --- 5. Save Processed Data ---
-        self._save_processed_data(splits)
+        self._save_processed_data(datasets)
 
         # --- 6. Analysis and Reporting ---
         analyser = DatasetAnalyser(self.config)
@@ -65,6 +74,7 @@ class DataManager:
             "splitter": splitter.metadata,
         }
         analyser.report(all_metadata, datasets, splits)
+
         self.logger.info("Dataset analysis and reporting complete.")
         self.logger.info("Data preparation pipeline finished successfully.")
 
