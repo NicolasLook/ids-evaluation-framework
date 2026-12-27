@@ -6,6 +6,7 @@ from sklearn.metrics import PrecisionRecallDisplay, average_precision_score
 
 from ids_eval.dto.metric_config import MetricMetadata
 from ids_eval.interface.abstract_static_metric import AbstractStaticMetric
+from ids_eval.metrics_pipeline.attack_score import attack_score
 
 
 class PrAucMetric(AbstractStaticMetric):
@@ -40,8 +41,7 @@ class PrAucMetric(AbstractStaticMetric):
             y_score = 1.0 - y_score[:, benign_index]
             # print(y_score[:, benign_index] ,y_score)
         else:
-            if getattr(y_score, "ndim", 1) > 1 and y_score.shape[1] > 1:
-                y_score = y_score[:, 1]
+            y_score = attack_score(y_score)
         return {"test_pr_auc": round(float(self.average_precision_score(y_true, y_score)), 5)}
 
     def _static_metric_visualize(self, metrics, visual_name_prefix, is_multiclass) -> None:
@@ -53,8 +53,7 @@ class PrAucMetric(AbstractStaticMetric):
             benign_index = y_score.shape[1] - 1
             y_score = 1.0 - y_score[:, benign_index]
         else:
-            if getattr(y_score, "ndim", 1) > 1 and y_score.shape[1] > 1:
-                y_score = y_score[:, 1]
+            y_score = attack_score(y_score)
 
         plt.figure(figsize=(8, 6))
         ax = plt.gca()

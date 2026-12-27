@@ -12,6 +12,7 @@ from ids_eval.enumeration.split_method import SplitMethod
 from ids_eval.evaluation_pipeline.evaluation_checkpoint import EvaluationCheckpointStore
 from ids_eval.evaluation_pipeline.testing_evaluation import TestingEvaluation
 from ids_eval.evaluation_pipeline.training_evaluation import TrainingEvaluation
+from ids_eval.explainer_pipeline.explanation_generator import ExplanationGenerator
 from ids_eval.interface.abstract_ids_connector import AbstractIDSConnector
 from ids_eval.interface.abstract_runtime_metric import AbstractRuntimeMetric
 from ids_eval.adversarial_pipeline.robustness_sweep import RobustnessSweepRunner
@@ -36,6 +37,10 @@ class MLEvaluationOrchestrator:
 
         if self.adversarial_generator.is_enabled():
             self.logger.info("Adversarial attack evaluation is enabled")
+
+        self.explanation_generator = ExplanationGenerator(config)
+        if self.explanation_generator.is_enabled():
+            self.logger.info("Explainability is enabled")
 
     def run_ml_ids_evaluation(
         self,
@@ -381,6 +386,8 @@ class MLEvaluationOrchestrator:
             )
 
         robustness_curve: list[dict[str, Any]] = []
+        sweep_samples: dict[str, pd.DataFrame] = {}
+        sweep_eps: dict[str, float] = {}
 
         if (
             self.config.evaluation is not None
@@ -409,7 +416,12 @@ class MLEvaluationOrchestrator:
                 )
                 if not samples:
                     raise RuntimeError("No adversarial samples were generated for the robustness sweep.")
-                return next(iter(samples.values()))
+                attack_name, x_adversarial = next(iter(samples.items()))
+                if self.explanation_generator.explains_robustness_sweep():
+                    sweep_name = f"{attack_name} eps={eps:g}"
+                    sweep_samples[sweep_name] = x_adversarial
+                    sweep_eps[sweep_name] = eps
+                return x_adversarial
 
             robustness_curve = sweep_runner.run(
                 y_true=y_test,
@@ -418,7 +430,7 @@ class MLEvaluationOrchestrator:
                 x_clean=x_test,
             )
 
-        self.logger.info("Finished robustness sweep.")
+            self.logger.info("Finished robustness sweep.")
 
         # Test model on clean and adversarial data
         clean_metrics, adv_metrics = tester.test_model(
@@ -431,10 +443,28 @@ class MLEvaluationOrchestrator:
             adversarial_samples=adversarial_samples,
         )
 
-        del adversarial_samples
-
         plugin_name = model_cfg.plugin
         run_id = self._build_run_id(plugin_name, scope, tuple(train_dataset_indices), fold, tuple(test_dataset_indices))
+
+        explanation_timings: dict[str, Any] = {}
+        try:
+            explanation_timings = self.explanation_generator.explain(
+                ids_model=ids_model,
+                model_plugin=plugin_name,
+                run_id=run_id,
+                dataset_index=dataset_index,
+                fold=fold,
+                x_train=x_train,
+                y_train=y_train,
+                x_test=x_test,
+                y_test=y_test,
+                adversarial_samples={**(adversarial_samples or {}), **sweep_samples},
+                attack_eps=sweep_eps,
+            )
+        except Exception as e:
+            self.logger.error(f"Explaining run '{run_id}' failed, continuing without explanations: {e}")
+            self.logger.exception(e)
+        del adversarial_samples, sweep_samples
 
         all_test_metrics: list[dict[str, Any]] = []
 
@@ -448,6 +478,8 @@ class MLEvaluationOrchestrator:
                     "run_id": run_id,
                 }
             )
+            if explanation_timings:
+                metric["explanation_timings"] = explanation_timings
         all_test_metrics.extend(clean_metrics)
 
         for i, adv_metric in enumerate(adv_metrics):

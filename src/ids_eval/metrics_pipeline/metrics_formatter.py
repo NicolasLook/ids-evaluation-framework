@@ -38,6 +38,7 @@ class MetricsFormatter:
         "test_attack_name",
         "test_n_samples",
         "test_data_size_gb",
+        "explanation_timings",
     }
 
     # Metrics to track for performance drop calculation

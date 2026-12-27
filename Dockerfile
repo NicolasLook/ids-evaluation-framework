@@ -17,7 +17,7 @@ COPY examples/run_config ./run_config
 RUN uv sync --no-dev ${EXTRAS:+--extra ${EXTRAS}}
 
 # Create empty directories (will be overwritten by volume mounts)
-RUN mkdir -p plugin_ids plugin_static_metric plugin_runtime_metric plugin_adversarial logs \
+RUN mkdir -p plugin_ids plugin_static_metric plugin_runtime_metric plugin_adversarial plugin_explainer logs \
     out/reports out/processed_datasets out/saved_models
 
 ENV PYTHONPATH=/app/src

@@ -1,0 +1,99 @@
+general:
+    name: "Sandbox - explainability under adversarial attack on synthetic IoT botnet flows"
+    description: "Explains the same test rows on clean data and under each adversarial attack, for a decision tree and a DNN"
+    seed: 42
+    report_path: "out/reports/"
+    processed_data_path: "out/processed_datasets/"
+    model_storage_path: "out/saved_models/"
+    plugin_runtime_metric_path: "../../plugin_runtime_metric/"
+    plugin_adversarial_path: "../../plugin_adversarial/"
+    plugin_static_metric_path: "../../plugin_static_metric/"
+    plugin_explainer_path: "../../plugin_explainer/"
+data_manager:
+    dataset:
+        -   name: "SyntheticIoT"
+            constructor:
+                base_path: "raw_data/synthetic_iot/"
+                subfiles:
+                    -   name: "flows"
+                        subpath: "flows.csv"
+                        label_column: "Label"
+                        benign_labels: [ "BENIGN" ]
+            preprocess:
+                -   method: "remove_rows"
+                    columns: [ "Label" ]
+                -   method: "remove_nan_rows"
+                -   method: "min_max"
+                    columns: [ ]
+                    auto_columns: true
+            feature_selector:
+                method: none
+    split:
+        method: "intra"
+        test_size: 0.3
+        target_column: "target_label"
+evaluation:
+    general:
+        is_multiclass: false
+    anomaly_models:
+        -   plugin: "ml_decision_tree"
+            save_model: true
+            params:
+                random_state: 42
+        -   plugin: "ml_ids_dnn"
+            save_model: true
+            params:
+                epochs: 10
+                batch_size: 256
+                dropout_rate: 0.01
+                learning_rate: 0.001
+                layer_sizes: [ 128, 64 ]
+                verbose: 0
+                validation_split: 0.1
+    static_metrics:
+        -   plugin: "accuracy_metric"
+        -   plugin: "f1_score_metric"
+        -   plugin: "roc_auc_metric"
+        -   plugin: "explanation_runtime_metric"
+    runtime_metrics:
+        -   plugin: "time_metric"
+    adversarial_attacks:
+        enabled: true
+        use_surrogate: true
+        surrogate_epochs: 20
+        attacks:
+            -   plugin: "fgsm_attack"
+                params:
+                    eps: 0.1
+            -   plugin: "noise_attack"
+                params:
+                    eps: 0.1
+                    seed: 42
+            -   plugin: "junk_data_attack"
+                params:
+                    target_features:
+                        - "Total Length of Fwd Packets"
+                        - "Total Length of Bwd Packets"
+                        - "Fwd Packet Length Mean"
+                    mode: "random"
+                    random_min: 0.0
+                    random_max: 0.3
+                    clip_min: 0.0
+                    clip_max: 1.0
+                    seed: 42
+    robustness:
+        enabled: true
+        eps_values: [ 0.02, 0.05, 0.2 ]
+    explainability:
+        enabled: true
+        explain_robustness_sweep: true
+        n_samples: 60
+        background_size: 100
+        background_source: "benign"
+        explainers:
+            -   plugin: "permutation_shap"
+                params:
+                    max_evals: 500
+            -   plugin: "tree_shap"
+            -   plugin: "importance_share"
+            -   plugin: "rank_correlation"

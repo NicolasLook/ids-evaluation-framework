@@ -6,7 +6,7 @@ import pandas as pd
 
 from ids_eval.dto.data_manager_config import DatasetConfig, SubfileConfig
 from ids_eval.dto.run_config import RunConfig
-from ids_eval.enumeration.internal_label import InternalLabel
+from ids_eval.enumeration.internal_label import InternalLabel, TargetLabel
 from ids_eval.exception.no_data_loaded import NoDataLoaded
 from ids_eval.exception.pcap_needs_conversion import PcapNeedsConversion
 from ids_eval.dataset_pipeline.dataset_time_window_labeler import TimeWindowLabeler
@@ -106,7 +106,9 @@ class DatasetConstructor:
             df[InternalLabel.ATTACK_CATEGORY.value] = df[label_col]
 
         benign_set = set(subfile.benign_labels or [])
-        df[InternalLabel.TARGET_LABEL.value] = df[label_col].apply(lambda x: 0 if x in benign_set else 1)
+        df[InternalLabel.TARGET_LABEL.value] = df[label_col].apply(
+            lambda x: TargetLabel.BENIGN.value if x in benign_set else TargetLabel.ATTACK.value
+        )
 
         label_counts = df[InternalLabel.ATTACK_CATEGORY.value].value_counts()
         self.logger.info(f"  > Label distribution: {label_counts.to_dict()}")
@@ -130,9 +132,12 @@ class DatasetConstructor:
             # Static mode: use attack_type from config
             df[InternalLabel.ATTACK_CATEGORY.value] = subfile.attack_type
             if subfile.is_benign is not None:
-                df[InternalLabel.TARGET_LABEL.value] = int(not subfile.is_benign)
+                is_benign = subfile.is_benign
             else:
-                df[InternalLabel.TARGET_LABEL.value] = int(subfile.attack_type.lower() != "benign")
+                is_benign = subfile.attack_type.lower() == "benign"
+            df[InternalLabel.TARGET_LABEL.value] = (
+                TargetLabel.BENIGN.value if is_benign else TargetLabel.ATTACK.value
+            )
             self.logger.info(f"  > Loaded and labeled '{file_path}' as '{subfile.attack_type}' ({df.shape[0]} rows)")
 
         return df

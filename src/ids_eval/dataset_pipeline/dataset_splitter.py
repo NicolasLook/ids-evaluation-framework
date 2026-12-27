@@ -8,7 +8,7 @@ from pandas import DataFrame, Series
 from sklearn.model_selection import StratifiedKFold, train_test_split
 
 from ids_eval.dto.run_config import RunConfig
-from ids_eval.enumeration.internal_label import InternalLabel
+from ids_eval.enumeration.internal_label import InternalLabel, TargetLabel
 from ids_eval.enumeration.split_method import SplitMethod
 
 # A single split of data into training and testing sets
@@ -258,7 +258,7 @@ class DatasetSplitter:
         test_size = self.config.data_manager.split.test_size
 
         params = self.config.data_manager.split.params
-        benign_label = 0
+        benign_label = TargetLabel.BENIGN.value
         if params is not None and hasattr(params, "benign_label"):
             benign_label = params.benign_label
 
@@ -351,7 +351,7 @@ class DatasetSplitter:
             )
 
         params = self.config.data_manager.split.params
-        benign_label = 0
+        benign_label = TargetLabel.BENIGN.value
         if params is not None and hasattr(params, "benign_label"):
             benign_label = params.benign_label
 

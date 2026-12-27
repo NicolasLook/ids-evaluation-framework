@@ -5,6 +5,7 @@ from typing import Any
 from pydantic import BaseModel, Field, model_validator
 
 from ids_eval.dto.adversarial_config import AdversarialAttacksConfig
+from ids_eval.dto.explainer_config import ExplainerConfig
 from ids_eval.dto.metric_config import MetricPluginConfig
 from ids_eval.dto.robustness_config import RobustnessConfig
 
@@ -56,6 +57,11 @@ class EvaluationConfig(BaseModel):
     robustness: RobustnessConfig | None = Field(
         default=None,
         description="Configuration for robustness sweep evaluation."
+    )
+
+    explainability: ExplainerConfig | None = Field(
+        default=None,
+        description="Configuration for explainability. If enabled, explainers run after each model is tested.",
     )
 
     @model_validator(mode="after")

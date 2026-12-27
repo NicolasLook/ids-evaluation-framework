@@ -5,6 +5,7 @@ import numpy as np
 
 from ids_eval.dto.metric_config import MetricMetadata
 from ids_eval.interface.abstract_static_metric import AbstractStaticMetric
+from ids_eval.metrics_pipeline.attack_score import attack_score
 
 
 class RocCurveMetric(AbstractStaticMetric):
@@ -34,8 +35,7 @@ class RocCurveMetric(AbstractStaticMetric):
             benign_index = y_score.shape[1] - 1
             y_score = 1.0 - y_score[:, benign_index]
         else:
-            if y_score.ndim > 1 and y_score.shape[1] > 1:
-                y_score = y_score[:, 1]
+            y_score = attack_score(y_score)
 
         self.plt.figure(figsize=(8, 6))
         axis = self.plt.gca()

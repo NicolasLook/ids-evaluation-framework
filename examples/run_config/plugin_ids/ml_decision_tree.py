@@ -27,6 +27,9 @@ class MlDecisionTree(AbstractIDSConnector):
 
         return y_pred, y_proba
 
+    def native_model(self) -> DecisionTreeClassifier | None:
+        return self.model
+
     def _ids_save(self, path: Path) -> None:
         model_file = path / "model.joblib"
         joblib.dump(self.model, model_file)

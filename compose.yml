@@ -15,5 +15,6 @@ services:
       - ${PLUGIN_STATIC_METRIC_DIR:-./plugin_static_metric}:/app/plugin_static_metric
       - ${PLUGIN_RUNTIME_METRIC_DIR:-./plugin_runtime_metric}:/app/plugin_runtime_metric
       - ${PLUGIN_ADVERSARIAL_DIR:-./plugin_adversarial}:/app/plugin_adversarial
+      - ${PLUGIN_EXPLAINER_DIR:-./plugin_explainer}:/app/plugin_explainer
     environment:
       - PYTHONUNBUFFERED=1

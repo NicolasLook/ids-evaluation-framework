@@ -16,6 +16,12 @@ class GeneralConfig(BaseModel):
     plugin_adversarial_path: str = Field(
         default="plugin_adversarial/", description="Path to adversarial attack plugins"
     )
+    plugin_explainer_path: str = Field(default="plugin_explainer/", description="Path to explainer plugins")
+    plugin_explanation_metric_path: str | None = Field(
+        default=None,
+        description="Path to explanation metric plugins (default: the folder plugin_explanation_metric next to "
+        "plugin_explainer_path)",
+    )
     plugin_ids_path: str = Field(default="plugin_ids/", description="Path to IDS model plugins")
     plugin_static_metric_path: str = Field(
         default="plugin_static_metric/", description="Path to static metric calculation plugins"

@@ -4,6 +4,7 @@ import numpy as np
 
 from ids_eval.dto.metric_config import MetricMetadata
 from ids_eval.interface.abstract_static_metric import AbstractStaticMetric
+from ids_eval.metrics_pipeline.attack_score import attack_score
 
 
 class RocAucMetric(AbstractStaticMetric):
@@ -55,8 +56,7 @@ class RocAucMetric(AbstractStaticMetric):
             benign_index = y_score.shape[1] - 1
             y_score = 1.0 - y_score[:, benign_index]
         else:
-            if y_score.ndim > 1 and y_score.shape[1] > 1:
-                y_score = y_score[:, 1]
+            y_score = attack_score(y_score)
 
         fpr, tpr, _ = self.roc_curve_fc(y_true, y_score)
         return {"test_roc_auc": round(self.auc_fc(fpr, tpr), 5)}

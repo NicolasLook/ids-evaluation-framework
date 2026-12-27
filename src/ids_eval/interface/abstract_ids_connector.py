@@ -80,6 +80,9 @@ class AbstractIDSConnector(ABC):
             self.logger.exception(e)
             return False
 
+    def native_model(self) -> Any | None:
+        return None
+
     @abstractmethod
     def _ids_deploy(self, params: dict[str, Any]) -> None:
         """

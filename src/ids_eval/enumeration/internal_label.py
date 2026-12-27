@@ -1,4 +1,4 @@
-from enum import Enum
+from enum import Enum, IntEnum
 
 
 class InternalLabel(Enum):
@@ -8,3 +8,8 @@ class InternalLabel(Enum):
     @staticmethod
     def __values__() -> list[str]:
         return list(label.value for label in InternalLabel)
+
+
+class TargetLabel(IntEnum):
+    BENIGN = 0
+    ATTACK = 1
